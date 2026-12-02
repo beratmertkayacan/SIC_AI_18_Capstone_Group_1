@@ -1,0 +1,26 @@
+{
+  "note": "Saha çalışması (makale, hakem isteği 5). Varsayılan kapalı; yalnızca davetli katılımcı kodunu girip onamı işaretleyince başlar. Kayıtlar yalnızca katılımcının bilgisayarında tutulur; katılımcı dosyayı kendisi indirip gönderir. Sohbet metni, adres ya da sohbet kimliği asla yazılmaz (src/core/study.ts doğrular). Anket soruları yöneticinin formu gelince bu dosyada değiştirilir.",
+  "version": 1,
+  "duration_days": 14,
+  "holdout_rate": 0.5,
+  "randomized": ["serit", "kart", "onay"],
+  "randomization_unit": "sohbet",
+  "max_events": 20000,
+  "survey": {
+    "note": "Tetiklenmeden sonraki ilk cevap bitişinde, iki kolda da aynı kuralla sorulur (kontrol kolunda öneri gösterilmez, yalnızca soru). Görünen bir şerit ya da kart varsa bir sonraki cevaba kalır.",
+    "arms": ["goster", "gizle"],
+    "per_conversation": 1,
+    "per_day": 5,
+    "questions": [
+      {
+        "id": "istedigini_alamadi",
+        "text": "Bu sohbette istediğini alamadığını hissediyor muydun?",
+        "options": [
+          { "id": "evet", "label": "Evet" },
+          { "id": "kismen", "label": "Kısmen" },
+          { "id": "hayir", "label": "Hayır" }
+        ]
+      }
+    ]
+  }
+}

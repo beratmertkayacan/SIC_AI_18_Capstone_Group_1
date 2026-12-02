@@ -37,3 +37,6 @@ DESIGN.md
 
 # Etiket provası: formlar_uret.py ile yeniden üretilen kitapçık ve boş formlar
 prova/sentetik/cikti/
+
+# Kör etiketleme paketleri (mesaj metni içerir; scripts/make_label_packages.py üretir)
+data/etiketleme/

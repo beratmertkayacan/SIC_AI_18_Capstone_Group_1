@@ -27,13 +27,21 @@ Girdi (önce indirilir, repoya eklenmez):
     data/processed/wildfeedback_conversations.parquet (assistant_msgs kolonu ile)
 Çıktı (yalnızca toplam sayılar):
     outputs/replay_eval.json
+İsteğe bağlı (--csv): öneri düzeyinde tablo, sohbet metni içermez:
+    outputs/replay_cards.csv   her kart ve şerit için bir satır (sütunlar: CSV_COLUMNS)
+İsteğe bağlı (--exclude): verilen sohbetler örneklemden çıkarılır (örneklem önce aynı biçimde
+    çekilir, sonra çıkarılır; eğitim verisiyle örtüşme denetimi için, scripts/check_overlap.py).
 
 Çalıştırma:
     python scripts/evaluate_replay.py               # 20.000 sohbetlik örneklem
+    python scripts/evaluate_replay.py --csv         # ve öneri düzeyinde CSV
     python scripts/evaluate_replay.py --max 0       # hepsi (uzun sürer)
+    python scripts/evaluate_replay.py --exclude outputs/overlap_wildfeedback_ids.txt --out outputs/replay_eval_ortusmesiz.json
 """
 
 import argparse
+import csv
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -53,6 +61,13 @@ from kafiai.turn_model import load_model, load_reasons, predict  # noqa: E402
 
 DATA = ROOT / "data" / "processed" / "wildfeedback_conversations.parquet"
 OUT = ROOT / "outputs" / "replay_eval.json"
+CSV_OUT = ROOT / "outputs" / "replay_cards.csv"
+# Öneri düzeyindeki tablonun sütunları. Sohbet metni yazılmaz; sohbet_anahtari, ilk iki kullanıcı
+# mesajının (küçük harf, boşluklar sadeleştirilmiş) SHA-1 özetidir: aynı sohbeti başka bir kopyada
+# (ör. WildChat) metni paylaşmadan eşlemeye yarar.
+CSV_COLUMNS = ["sohbet_id", "sohbet_anahtari", "politika", "oneri", "kart_turu", "tur", "sohbet_tur_sayisi",
+               "memnuniyetsiz_bu_tur", "memnuniyetsiz_sonraki_tur", "isabet"]
+POLICY_NAMES = {"once": "eski", "sonra": "yeni"}
 NORMS = json.loads((ROOT / "extension" / "src" / "data" / "task-norms.json").read_text(encoding="utf-8"))["norms"]
 MAX_CHARS = 4000
 HOLD_EXACT = json.loads((ROOT / "extension" / "src" / "data" / "repeat-rules.json").read_text(encoding="utf-8"))["hold_exact_similarity"]
@@ -300,22 +315,72 @@ class Tally:
         }
 
 
-def evaluate(df, model, reasons, policies=("once", "sonra")):
+def conversation_key(msgs):
+    """İlk iki kullanıcı mesajının özeti (metin değil); eşleme için (bkz. CSV_COLUMNS)."""
+    text = " ".join(" ".join(str(m).split()) for m in msgs[:2]).strip().lower()
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def suggestion_rows(turns, ds, conv_id, key, policy):
+    """Bir sohbetin öneri satırları. İsabet, Tally ile aynı tanım: kart ve onay önerisinde o tur ya da
+    bir sonraki, şeritlerde (gönderimden önce) yalnızca o tur memnuniyetsiz."""
+    rows, n = [], len(turns)
+    for t, d in enumerate(turns):
+        found = []
+        if d["card"]:
+            found.append(("kart", d["card"], True))
+        if d["strip"]:
+            found.append(("benzer_mesaj_seridi", "", False))
+        if d.get("short_strip"):
+            found.append(("kisa_onarim_seridi", "", False))
+        if d.get("short_repeat_strip"):
+            found.append(("kisa_tekrar_seridi", "", False))
+        if d.get("hint"):
+            found.append(("onay_zinciri_onerisi", "", True))
+        for kind, card_type, next_counts in found:
+            this_turn = int(t in ds)
+            next_turn = int((t + 1) in ds) if t + 1 < n else ""
+            hit = this_turn or (next_counts and next_turn == 1)
+            rows.append({"sohbet_id": conv_id, "sohbet_anahtari": key, "politika": POLICY_NAMES.get(policy, policy),
+                         "oneri": kind, "kart_turu": card_type, "tur": t + 1, "sohbet_tur_sayisi": n,
+                         "memnuniyetsiz_bu_tur": this_turn, "memnuniyetsiz_sonraki_tur": next_turn, "isabet": int(bool(hit))})
+    return rows
+
+
+def evaluate(df, model, reasons, policies=("once", "sonra"), rows=None):
+    """rows bir liste verilirse öneri düzeyindeki satırlar ona eklenir (CSV için)."""
     tallies = {p: Tally() for p in policies}
-    for i, (msgs, answers, dsat) in enumerate(zip(df.user_msgs, df.assistant_msgs, df.dsat_turns)):
+    ids = df["conv_id"].tolist() if "conv_id" in df.columns else list(df.index)
+    for i, (conv_id, msgs, answers, dsat) in enumerate(zip(ids, df.user_msgs, df.assistant_msgs, df.dsat_turns)):
         msgs, answers = [str(m or "") for m in msgs], [str(a or "") for a in answers]
         ds = {int(x) for x in dsat}
         preds = predictions_for(msgs, model, reasons)
+        key = conversation_key(msgs) if rows is not None else None
         for p in policies:
-            tallies[p].add(replay(msgs, answers, model, reasons, p, preds), ds, len(msgs))
+            turns = replay(msgs, answers, model, reasons, p, preds)
+            tallies[p].add(turns, ds, len(msgs))
+            if rows is not None:
+                rows.extend(suggestion_rows(turns, ds, int(conv_id), key, p))
         if (i + 1) % 5000 == 0:
             print(f"  {i + 1:,} sohbet", flush=True)
     return {p: t.result() for p, t in tallies.items()}
 
 
+def _show(path):
+    """Yolu depoya göre gösterir; depo dışındaysa olduğu gibi."""
+    try:
+        return path.relative_to(ROOT)
+    except ValueError:
+        return path
+
+
 def main():
     ap = argparse.ArgumentParser(description="Eklentiyi gerçek sohbetler üzerinde yeniden oynat")
     ap.add_argument("--max", type=int, default=20000, help="örneklem büyüklüğü (0 = hepsi)")
+    ap.add_argument("--csv", action="store_true", help=f"öneri düzeyinde tablo yaz ({CSV_OUT.relative_to(ROOT)})")
+    ap.add_argument("--csv-out", type=Path, default=CSV_OUT, help="CSV dosyasının yolu")
+    ap.add_argument("--exclude", type=Path, help="örneklemden çıkarılacak sohbet_id listesi (satır başına bir sayı)")
+    ap.add_argument("--out", type=Path, default=OUT, help="JSON çıktısının yolu")
     args = ap.parse_args()
     df = pd.read_parquet(DATA)
     if "assistant_msgs" not in df.columns:
@@ -323,15 +388,33 @@ def main():
     df = df[df.n_user_msgs >= 2]
     if args.max and len(df) > args.max:
         df = df.sample(args.max, random_state=config.SEED)
+    excluded = 0
+    if args.exclude:
+        drop = {int(x) for x in args.exclude.read_text(encoding="utf-8").split() if x.strip()}
+        before = len(df)
+        df = df[~df["conv_id"].isin(drop)]
+        excluded = before - len(df)
     model, reasons = load_model(), load_reasons()
     base_dsat = sum(len(d) for d in df.dsat_turns) / max(1, sum(df.n_user_msgs))
     result = {"kaynak": "WildFeedback (sat_dsat_annotation)", "tum_turlarda_dsat_yuzde": round(100 * base_dsat, 2)}
+    if args.exclude:
+        result["cikarilan_sohbet"] = excluded
+        result["cikarma_listesi"] = str(args.exclude)
     print(f"{len(df):,} sohbet oynatılıyor...", flush=True)
-    result.update(evaluate(df, model, reasons))
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    rows = [] if args.csv else None
+    result.update(evaluate(df, model, reasons, rows=rows))
+    out = args.out if args.out.is_absolute() else ROOT / args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    print(f"\nYazıldı: {OUT.relative_to(ROOT)}")
+    print(f"\nYazıldı: {_show(out)}")
+    if rows is not None:
+        csv_out = args.csv_out if args.csv_out.is_absolute() else ROOT / args.csv_out
+        with csv_out.open("w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=CSV_COLUMNS, lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+        print(f"Yazıldı: {_show(csv_out)} ({len(rows):,} satır)")
 
 
 if __name__ == "__main__":

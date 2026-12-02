@@ -1,0 +1,55 @@
+{
+  "aciklama": "Replay örneklemindeki (WildFeedback, 20.000 sohbet) sohbetlerin tur modelinin eğitim verisinde (WildChat 4.8M) geçip geçmediği. WildFeedback'te sohbet kimliği olmadığı için eşleme metin anahtarıyla yapıldı; çıktıda metin yok.",
+  "replay_sohbet": 20000,
+  "egitim_sohbet": 22204,
+  "tur_tablosu_sohbet": 27816,
+  "on_parca_sohbet": 166874,
+  "ortusme": {
+    "egitim": {
+      "tam": {
+        "sohbet": 1345,
+        "yuzde": 6.725
+      },
+      "ilk_iki": {
+        "sohbet": 1383,
+        "yuzde": 6.915
+      },
+      "ilk_mesaj": {
+        "sohbet": 2496,
+        "yuzde": 12.48
+      }
+    },
+    "tur_tablosu": {
+      "tam": {
+        "sohbet": 1742,
+        "yuzde": 8.71
+      },
+      "ilk_iki": {
+        "sohbet": 1786,
+        "yuzde": 8.93
+      },
+      "ilk_mesaj": {
+        "sohbet": 2901,
+        "yuzde": 14.505
+      }
+    },
+    "on_parca": {
+      "tam": {
+        "sohbet": 2229,
+        "yuzde": 11.145
+      },
+      "ilk_iki": {
+        "sohbet": 2297,
+        "yuzde": 11.485
+      },
+      "ilk_mesaj": {
+        "sohbet": 3552,
+        "yuzde": 17.76
+      }
+    }
+  },
+  "cikarilacak_sohbet": 1383,
+  "cikarma_kurali": "eğitim bölümüyle 'tam' ya da 'ilk_iki' anahtarı eşleşen replay sohbetleri",
+  "siki_cikarilacak_sohbet": 3552,
+  "siki_cikarma_kurali": "on parçadaki herhangi bir sohbetle üç anahtardan herhangi biri eşleşen replay sohbetleri"
+}

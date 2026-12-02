@@ -1,5 +1,6 @@
 import schema from "../data/counter-schema.json";
 import { COUNTS_V1_KEY, COUNTS_V2_KEY } from "./counters";
+import { STUDY_KEY, STUDY_LOG_KEY } from "./study";
 
 /**
  * Ayarlar. Buraya YALNIZCA ayar anahtarları yazılır; mesaj metni, sohbet adresi ya da sohbet
@@ -74,7 +75,8 @@ export const SETTINGS_KEY = "kafiai.settings";
 /** "Taze başlat" sonrası açılan yeni sohbeti tanımak için: yalnızca platform kimliği ve son geçerlilik zamanı. */
 export const PENDING_FRESH_KEY = "kafiai.pending_fresh";
 /** Depoda bulunabilecek anahtarların tamamı (gizlilik testi bu listeyi kullanır). */
-export const STORAGE_KEYS = [SETTINGS_KEY, COUNTS_V2_KEY, COUNTS_V1_KEY, PENDING_FRESH_KEY];
+/** Saha çalışmasının durumu ve metinsiz olay günlüğü (K54) de burada: "Tüm verilerimi sil" onları da siler. */
+export const STORAGE_KEYS = [SETTINGS_KEY, COUNTS_V2_KEY, COUNTS_V1_KEY, PENDING_FRESH_KEY, STUDY_KEY, STUDY_LOG_KEY];
 
 /** Gerçek bir takvim günü mü? (YYYY-MM-DD; "2026-02-30" gibi olmayan günler reddedilir.) */
 function isDay(v: unknown): v is string {

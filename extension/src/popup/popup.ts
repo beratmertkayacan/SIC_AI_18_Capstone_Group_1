@@ -349,6 +349,14 @@ export function mountPopup(
       n.setAttribute("role", "status");
       data.append(n);
     }
+    // Saha çalışması (K54): yalnızca davetli katılımcılar için ayrı sayfa; varsayılan kapalı.
+    const studyRow = el("div", "restart");
+    const sb = el("button", "link strong", "Saha çalışması");
+    sb.type = "button";
+    sb.dataset.focus = "study";
+    sb.addEventListener("click", () => openPage("study.html"));
+    studyRow.append(sb, el("span", "restart-hint", "Yalnızca davet edilen katılımcılar için."));
+    data.append(studyRow);
     return [head, el("hr"), list, el("hr"), data];
   };
 

@@ -61,6 +61,9 @@ import { copyToClipboard } from "../ui/clipboard";
 import { ExitCard } from "../ui/exit-card";
 import { Ring } from "../ui/ring";
 import { Strip } from "../ui/strip";
+import { Survey } from "../ui/survey";
+import { StudyClient } from "../core/study-client";
+import { STUDY_KEY, STUDY_MESSAGE, SURVEY_QUESTIONS } from "../core/study";
 
 /** "Taze başlat" ile açılan yeni sohbetin tanınması için geçerlilik süresi. */
 const FRESH_START_WINDOW_MS = 10 * 60 * 1000;
@@ -87,6 +90,17 @@ function main(): boolean {
   const policy = new ExitCardPolicy();
   const store = new SettingsStore(chromeStorage);
   const counters = new CounterStore(chromeStorage);
+  // Saha çalışması (K54): varsayılan kapalı. Etkinse sohbetin kolu (öneri göster/gizle), metinsiz olay
+  // günlüğü ve kısa anket. Olaylar arka plan çalışanına gider; o tek yazıcıdır.
+  const study = new StudyClient({
+    storage: chromeStorage,
+    send: (events) => {
+      if (!extensionAlive()) return;
+      void Promise.resolve(chrome.runtime.sendMessage({ type: STUDY_MESSAGE, events })).catch(() => undefined);
+    },
+  });
+  void study.load();
+  const survey = new Survey();
   // Bu sohbetteki kullanıcı mesajları: yalnızca bellekte, tur modelinin öznitelikleri ve sohbet
   // sonucu için. Sohbet değişince ya da sayfa kapanınca silinir; hiçbir yere yazılmaz.
   let userTexts: string[] = [];
@@ -220,7 +234,11 @@ function main(): boolean {
     len: lenBucket(session.turns),
     ...extra,
   });
-  const record = (event: EventName, detail: string, extra: Dims = {}) => counters.record(event, dims(extra), detail, phase());
+  const record = (event: EventName, detail: string, extra: Dims = {}) => {
+    const d = dims(extra);
+    counters.record(event, d, detail, phase());
+    study.log(event, detail, d); // çalışma etkin değilse hiçbir şey yapmaz
+  };
 
   /** Sohbet bitti (başka sohbete geçildi ya da sekme kapandı): sonucu bir kez say. */
   const endConversation = () => {
@@ -403,7 +421,14 @@ function main(): boolean {
     }
     const composer = adapter.composer();
     if (!composer || !composer.empty) return hide("yaziyor");
+    if (study.withhold("kart")) {
+      // Saha çalışması, kontrol kolu (K54): kart gösterilmez; bekleme kuralı gösterilip kapatılmış gibi işler.
+      policy.dismissed(session.turns);
+      study.noteTrigger("kart", session.turns);
+      return hide("rastgele");
+    }
     showCard(source, reason, composer.anchor);
+    study.noteTrigger("kart", session.turns);
   };
 
   /** "Bu sohbet" bölümünden kart açılabilir mi? */
@@ -486,7 +511,7 @@ function main(): boolean {
     if (!composer) return; // sayfa hazır değil; karar sonraki cevaba kalır
     // Karşı-olgusal sayım (şerit ve kartla aynı desen): koşul sağlandı, ardından gösterildi ya da gizlendi.
     record("hint", "tetiklendi");
-    const hide = (why: "platform" | "kisisel" | "sayim" | "serit" | "kart", final: boolean) => {
+    const hide = (why: "platform" | "kisisel" | "sayim" | "serit" | "kart" | "rastgele", final: boolean) => {
       // Kalıcı nedenler (platform, kişisel sohbet, yalnızca say) bu sohbette değişmez: bir kez sayılır.
       // Geçici nedenlerde (aynı turda şerit ya da kart) öneri sonraki onayda yeniden denenebilir.
       if (final) affirmHintDecided = true;
@@ -498,7 +523,12 @@ function main(): boolean {
     if (!suggesting()) return hide("sayim", true);
     if (exitCard.visible) return hide("kart", false);
     if (strip.visible || policy.stripShownThisTurn(session.turns)) return hide("serit", false);
+    if (study.withhold("onay")) {
+      study.noteTrigger("onay", session.turns);
+      return hide("rastgele", true); // saha çalışması, kontrol kolu (K54)
+    }
     affirmHintDecided = true;
+    study.noteTrigger("onay", session.turns);
     heldText = null; // bu şerit bir mesajı bekletmiyor
     record("hint", "gosterildi");
     console.log(`[KafiAI] onay zinciri önerisi gösterildi (üst üste ${signals.affirmStreak} kısa onay)`);
@@ -521,6 +551,24 @@ function main(): boolean {
       },
       { attempt: 1, exact: false, task: currentTask(), kind: "affirm_hint" },
     );
+  };
+
+  /**
+   * Saha çalışması anketi (K54): bir öneri gösterildikten ya da kontrol kolunda gizlendikten sonraki ilk
+   * cevap bitişinde, iki kolda aynı kuralla. Açık bir şerit, kart ya da öneri varsa sonraki cevaba kalır.
+   */
+  const maybeShowSurvey = () => {
+    if (!study.surveyDue(session.turns) || strip.visible || exitCard.visible || survey.visible) return;
+    if (!intervening() || personal || !suggesting()) return;
+    const composer = adapter.composer();
+    if (!composer) return;
+    const d = dims();
+    study.surveyShown(d);
+    console.log("[KafiAI] saha çalışması: kısa soru gösterildi");
+    survey.show(composer.anchor, SURVEY_QUESTIONS, {
+      onAnswer: (questionId, optionId) => study.surveyAnswered(questionId, optionId, d),
+      onClose: (skipped) => study.surveyClosed(skipped, d),
+    });
   };
 
   /** Tur modeli: kullanıcının o ana kadarki mesajlarından döngü olasılığı. Metin günlüğe yazılmaz. */
@@ -754,6 +802,8 @@ function main(): boolean {
   chrome.storage.onChanged.addListener((changes, area) => {
     const change = changes[SETTINGS_KEY];
     if (area === "local" && change) applySettings(parseSettings(change.newValue));
+    const studyChange = changes[STUDY_KEY];
+    if (area === "local" && studyChange) study.setState(studyChange.newValue);
   });
 
   // Mesaj metni hiçbir zaman günlüğe yazılmaz; yalnızca uzunluğu.
@@ -803,6 +853,17 @@ function main(): boolean {
         record("strip", "gizlendi_sayim"); // yalnızca say: mesaja dokunma
         return false;
       }
+      if (study.withhold("serit")) {
+        // Saha çalışması, kontrol kolu (K54): mesaj bekletilmeden gider. Kayıt tutma kuralları (sohbet başına
+        // bir kısa tekrar şeridi, aynı turda kart yok) gösterilmiş gibi işler; iki kolun tetiklenmeleri eşleşsin.
+        record("strip", "gizlendi_rastgele");
+        if (kind === "short_repeat") shortRepeatOffered = true;
+        if (kind === "short_repair") lastShortStripTurn = session.turns + 1;
+        policy.noteStrip(session.turns + 1);
+        study.noteTrigger("serit", session.turns);
+        return false;
+      }
+      study.noteTrigger("serit", session.turns);
       console.log(
         kind === "short_repair"
           ? "[KafiAI] kısa onarım mesajı, gönderim bekletildi"
@@ -934,6 +995,7 @@ function main(): boolean {
       askJudge(); // onay modunda kart bu kararı bekler; o yüzden kart koşulundan önce
       maybeShowExitCard();
       maybeShowAffirmHint();
+      maybeShowSurvey();
       constraintProbe.onResponseComplete();
     },
     onSendNotSeen: () => {
@@ -965,6 +1027,8 @@ function main(): boolean {
    */
   const resetConversation = () => {
     endConversation(); // önceki sohbetin sonucu, durum sıfırlanmadan önce
+    study.resetConversation(); // yeni rastgele sohbet numarası ve kol (sonuç olayı eski numarayla yazıldı)
+    survey.hide();
     // Bildiğimiz eski mesajlarla birebir aynı liste görünürse sayfa henüz değişmemiştir.
     // Sayfanın o anki hâli kullanılmaz: gecikmeyle fark edilen geçişte o zaten yeni sohbet olabilir.
     staleHistory = historySignature(userTexts);
@@ -1057,6 +1121,8 @@ function main(): boolean {
     chrome.runtime.onMessage.removeListener(onPopupMessage);
     endConversation();
     void counters.flush();
+    study.flush();
+    survey.hide();
     stop();
     window.clearInterval(navTimer);
     ring.hide();
@@ -1064,7 +1130,10 @@ function main(): boolean {
   });
   // Sekme arka plana geçince biriken sayaçlar yazılır (sekme sonra kapatılabilir).
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") void counters.flush();
+    if (document.visibilityState === "hidden") {
+      void counters.flush();
+      study.flush();
+    }
   });
 
   console.log(`[KafiAI] ${adapter.name} adaptörü hazır`);

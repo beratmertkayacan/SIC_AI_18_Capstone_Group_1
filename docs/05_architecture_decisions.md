@@ -57,6 +57,8 @@ Bu belge projede verdiğimiz teknik kararları ve nedenlerini kayıt altına al�
 | K51 | İzinle çalışan anlam desteği: K11 istisnası, sunucu ve değerlendirici | Kabul |
 | K52 | Son tur ölçümü: orta uzunlukta onarım şeridi, anlam onarımı kartı ve model kartı onayı | Kabul |
 | K53 | Eşik taraması: kart bekleme süresi 5 turdan 3 tura iner; diğer eşikler kalır | Kabul |
+| K54 | Saha çalışması altyapısı: sohbet düzeyinde rastgele gizleme, metinsiz yerel kayıt, kısa anket; varsayılan kapalı | Kabul (veri toplama etik onaya bağlı) |
+| K55 | Hakem istekleri: eğitim–replay örtüşme denetimi, öneri düzeyinde replay tablosu, insan etiketli dış set ve kör etiketleme | Kabul |
 
 ---
 
@@ -707,4 +709,34 @@ Seçim örnekleminde ayrıca: model eşiği 0,20 (kart 26,6, isabet %25,6, yakal
 **Neden.** Bekleme süresini kısaltmak döngü süren sohbette kartın daha erken yeniden gelmesini sağlıyor; eklenen kartlar ortalama kart kadar isabetli. Model eşiğini düşürmek daha çok farklı döngü yakalıyor ama eklenen kartların isabeti tabanın yalnızca iki katı.
 
 **Bedeli.** İsabetsiz kart 100 sohbette 13,2'den 16,6'ya çıkıyor ve aynı sohbette kart daha sık görünüyor; kullanıcı "Bir daha gösterme" ile kapatabilir. Yakalama değişmiyor: ilk kartın zamanı aynı kalıyor, yalnızca sonraki kartlar erkene geliyor. Aynı istek kartının kendi bekleme süresi (`repeat_cooldown_turns`, 2) değişmedi.
+
+## K54. Saha çalışması altyapısı: sohbet düzeyinde rastgele gizleme, metinsiz yerel kayıt, kısa anket; varsayılan kapalı
+
+**Bağlam.** Makaleyi yazan program yöneticisi, önerilerin gerçek etkisini ölçmek için 10–20 gönüllüyle iki haftalık bir saha çalışması istedi: öneri çıktığında kısa bir soru, önerilerin bir kısmının rastgele gösterilmemesi ve sohbet metni içermeyen kayıt. Gerçek kullanıcı verisi olduğu için etik onay ve yazılı onam gerekiyor; şimdilik yalnızca hazırlık isteniyor.
+
+**Karar.**
+1. Varsayılan kapalı bir saha çalışması modu (`extension/src/core/study.ts`, `study-client.ts`, `ui/survey.ts`, `src/study/`). Katılımcı, eklentinin "Saha çalışması" sayfasında araştırmacının verdiği kodu girip onam kutusunu işaretleyince 14 gün çalışır; istediği an ayrılabilir ya da verisini silebilir.
+2. **Rastgeleleştirme birimi sohbet.** İlk öneri koşulu oluştuğunda sohbet 0,5 olasılıkla "gizle" koluna düşer. Bu kolda şeritler, çıkış kartı ve onay önerisi gösterilmez, mesaj bekletilmez; koşul sayılır (`gizlendi_rastgele`, şemada önceden ayrılmıştı). Kayıt kuralları (sohbet başına bir kısa tekrar şeridi, aynı turda kart yok) iki kolda aynı işler; tetiklenmeler karşılaştırılabilir kalır. Halka iki kolda da aynıdır.
+3. **Kayıt:** sayaçlara giden her olay; zamanı, kolu ve rastgele üretilmiş bir sohbet numarasıyla çalışma günlüğüne de yazılır. Olay adları, ayrıntılar ve boyutlar sayaç şemasındaki sabit listelerdir; `sanitizeEvent` izinli liste dışındaki her şeyi atar. Metin, adres ve sitenin sohbet kimliği yazılamaz.
+4. **Tek yazıcı:** içerik betikleri olayları arka plan çalışanına gönderir; `StudyLogStore` sırayla yazar (sekmeler arası yarış olmaz) ve çalışma etkin değilse hiçbir şey yazmaz. Günlük en çok 20.000 olay.
+5. **Anket:** öneri gösterildikten ya da gizlendikten sonraki ilk cevap bitişinde, iki kolda aynı kuralla; sohbet başına bir, günde en çok beş. Soru şimdilik "Bu sohbette istediğini alamadığını hissediyor muydun?" (evet, kısmen, hayır); yöneticinin formu gelince `study-config.json` değişir.
+6. **Toplama:** internet yok. Katılımcı dosyayı çalışma sayfasından indirir ve araştırmacıya gönderir. `scripts/analyze_field_study.py` dosyaları birleştirip iki kolu karşılaştırır. Protokol [Bölüm 13](13_saha_calismasi.md)'te.
+
+**Neden.** Rastgele gizleme, replay'in ölçemediği şeyi ölçer: öneri kullanıcının davranışını değiştiriyor mu. Sohbet düzeyinde rastgeleleştirme, aynı sohbette önerinin bir görünüp bir kaybolmasını önler. Kayıtları katılımcının bilgisayarında tutmak, eklentinin "varsayılan ayarlarla hiçbir mesaj cihazdan çıkmaz" sözünü ve ağ testini bozmaz; yeni izin gerekmez.
+
+**Bedeli.** Katılımcıların yarısının sohbetlerinde öneriler görünmez. Anket bir müdahaledir; iki kolda aynı kuralla sorulduğu için karşılaştırmayı bozmaz ama davranışı genel olarak etkileyebilir. Aynı katılımcının sohbetleri bağımsız değildir; analiz bunu katılımcı başına özetle gösterir, asıl testte karma model gerekir. Kontrol kolunda tetikleyen mesaj gönderildiği için "gönderilen benzer mesaj sayısı" iki kolda eşit ölçülmez ve sonuç olarak kullanılmaz.
+
+## K55. Hakem istekleri: eğitim–replay örtüşme denetimi, öneri düzeyinde replay tablosu, insan etiketli dış set ve kör etiketleme
+
+**Bağlam.** Makalede hakemlerin soracağı üç nokta: (1) tur modelinin eğitildiği WildChat sohbetleri ile replay'deki WildFeedback sohbetleri örtüşüyor mu; (2) replay sonuçları sohbet düzeyinde denetlenebilir mi; (3) WildFeedback'in memnuniyetsizlik etiketleri bir dil modeliyle üretildiği için "etiketler modelden geliyor" eleştirisi.
+
+**Karar ve sonuçlar.**
+1. **Örtüşme** (`scripts/check_overlap.py`, `outputs/overlap_check.json`). WildFeedback'te sohbet kimliği ya da kullanıcı kimliği yok; eşleme metin anahtarlarıyla yapıldı (çıktıda metin yok). Tur modelinin eğitim verisi önce aynen yeniden kuruldu: tur tablosu 85.317 satır ve 28.123 sohbet, eğitim ve test bölümleri 67.395 ve 17.069 satır; üçü de kayıtlı sonuçlarla (`outputs/turn_dataset_48m.json`, `turn_model_metrics.json`) birebir. Eğitim bölümünde 22.204 sohbet var. Replay örneklemindeki 20.000 sohbetin **1.345'i (%6,7)** eğitim bölümünde bütün kullanıcı mesajlarıyla birebir aynı, **1.383'ü (%6,9)** ilk iki mesajıyla aynı; yalnızca ilk mesaja bakan en gevşek anahtarla 2.496 (%12,5). Bu 1.383 sohbet çıkarılınca (`outputs/replay_eval_ortusmesiz.json`, 18.617 sohbet, "yeni" politika): kart 100 sohbette 23,77 → **22,79**, isabet %30,21 → **%29,60**; taban memnuniyetsizlik %5,04 → %4,89, yani tabana göre kat 6,0 → 6,1. Benzer mesaj şeridi %21,5 → %20,2, kısa düzeltme şeridi %58,4 → %58,8, halkanın koyu seviyesi %29,9 → %29,2. Örtüşme sonucu şişirmemiş. En katı sürüm (on parçadaki herhangi bir sohbetle üç anahtardan herhangi biri eşleşen 3.552 sohbet çıkarılınca): 16.448 sohbette kart 100 sohbette 23,77, isabet %29,21, taban %4,90 (kat 6,0); benzer mesaj şeridi %20,0, kısa düzeltme şeridi %60,1 (`outputs/replay_eval_ortusmesiz_siki.json`).
+2. **Öneri düzeyinde tablo** (`evaluate_replay.py --csv`, `outputs/replay_cards.csv`, 19.230 satır): her kart ve şerit için sohbet numarası, ilk iki mesajın özeti (metin değil), politika (eski, yeni), öneri ve kart türü, tur, o turun ve sonraki turun memnuniyetsizlik etiketi, isabet. Toplamlar JSON çıktısıyla birebir aynı (yeni politikada 4.753 kart, isabet %30,21).
+3. **İnsan etiketli dış set** (`evaluate_external_labels.py --only multiturn`, `outputs/external_labels.json`): MultiTurn Feedback (Liu, Zhang ve Choi; CC BY 4.0), LMSYS ve WildChat'ten 183 sohbet, kullanıcı mesajlarında insan geri bildirim etiketi. İlk mesaj dışındaki her mesajın etiketli olduğu "dense" bölümde (108 sohbet, 431 mesaj, NEG oranı %61): eklentinin 27 kartının 27'si insanların memnuniyetsiz dediği turda ya da sonrakinde (%100, %95 aralık 87,5–100; tabana göre 1,63 kat); yalnızca sonraki mesaja bakan katı tanımla 18 karttan 14'ü (%77,8). Şeritler 6 ve 6 (5/6 ve 6/6). Güçlü onarım ifadesi kesinliği %89, yakalaması %19; yakalama "düzeltmeden uyarma"da (NEG_3) %53, "yeniden söyleme"de (NEG_1) onarım ve benzer mesaj birlikte %22. Set geri bildirim içeren sohbetlerden seçildiği için taban yüksek ve örneklem küçük; sonuç tamamlayıcı kanıttır.
+4. **Kör insan etiketlemesi** (`make_label_packages.py`, `analyze_labels.py`, [Bölüm 12](12_kor_etiketleme.md)): İngilizcede 289 sohbetten 299 mesaj (100 rastgele, 100 WildFeedback memnuniyetsiz, 50 şerit, 50 kart; bir mesaj iki katmanda; katmanlı, havuzlar ağırlıkla), Türkçede 133 sohbetten 152 mesaj (75 rastgele, 50 onarım ifadesi, 31 benzer mesaj). İki kişi modelin ve eklentinin kararını görmeden, birbirinden bağımsız etiketler. Paketler hazır; sonuçlar etiketleme bitince eklenecek.
+
+**Neden.** Örtüşme denetimi ve öneri düzeyinde tablo, replay sonucunun sızıntıdan gelmediğini ve tek tek denetlenebildiğini gösterir. İnsan etiketleri, WildFeedback'in model etiketlerine dayanan isabet ölçüsünü bağımsız bir ölçüyle karşılaştırır. Eşiklerin replay'den ayrı bir seçim örnekleminde seçildiği (K53) zaten kayıtlıydı; örtüşme denetimi eğitim tarafındaki eksik halkayı kapatır.
+
+**Bedeli.** Metin anahtarıyla eşleme, aynı sohbetin biçimi biraz değişmiş kopyalarını kaçırabilir; bu yüzden en gevşek anahtarla da ayrıca ölçüldü. MultiTurn Feedback'in WildChat kısmı (34 sohbet) WildFeedback ya da eğitim verisiyle örtüşebilir; ayrıca denetlenmedi. Kör etiketlemede etiketleyiciler ekipten.
 

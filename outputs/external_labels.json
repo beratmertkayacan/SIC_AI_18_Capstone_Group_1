@@ -158,5 +158,202 @@
       "auc": 0.4811
     },
     "note": "Kullanıcılar çoktan seçmeli sorular çözüyor; görev bizim kullanım alanımızdan dar. İlişki nedensel değil: zor sorular hem uzun sohbete hem yanlış cevaba yol açabilir."
+  },
+  "multiturn_feedback": {
+    "kaynak": "yuhan-nlp/multiturn-feedback (CC BY 4.0)",
+    "etiket_eslesmesi": {
+      "dense": {
+        "etiket": 433,
+        "mesaja_eslesen": 431
+      },
+      "sparse": {
+        "etiket": 107,
+        "mesaja_eslesen": 106
+      }
+    },
+    "not": "NEG_1..NEG_4 memnuniyetsizlik sayılır. Bu sette sohbetler geri bildirim içerdikleri için seçilmiş; NEG oranı doğal kullanımdan çok yüksek. Bu yüzden isabet tabanla (kat) birlikte okunmalı.",
+    "dense": {
+      "sohbet": 108,
+      "etiketli_mesaj": 431,
+      "neg_orani": 0.6125,
+      "kategori_sayilari": {
+        "NEG_1": 95,
+        "NEG_2": 54,
+        "NEG_3": 47,
+        "NEG_4": 68,
+        "NEU": 157,
+        "POS": 10
+      },
+      "mesaj_duzeyi": {
+        "guclu_onarim_ifadesi": {
+          "n": 431,
+          "positives": 264,
+          "base_rate": 0.6125,
+          "flagged": 55,
+          "precision": 0.8909,
+          "recall": 0.1856,
+          "f1": 0.3072,
+          "lift": 1.4545
+        },
+        "onarim_ifadesi_v1": {
+          "n": 431,
+          "positives": 264,
+          "base_rate": 0.6125,
+          "flagged": 9,
+          "precision": 0.8889,
+          "recall": 0.0303,
+          "f1": 0.0586,
+          "lift": 1.4512
+        },
+        "benzer_mesaj": {
+          "n": 431,
+          "positives": 264,
+          "base_rate": 0.6125,
+          "flagged": 15,
+          "precision": 0.8667,
+          "recall": 0.0492,
+          "f1": 0.0932,
+          "lift": 1.4149
+        }
+      },
+      "oneri_isabeti_insan_etiketiyle": {
+        "benzer_mesaj_seridi": {
+          "sayi": 6,
+          "isabet": 0.8333,
+          "aralik_95": [
+            0.4365,
+            0.9699
+          ],
+          "taban": 0.6125,
+          "kat": 1.3605
+        },
+        "kisa_onarim_seridi": {
+          "sayi": 6,
+          "isabet": 1.0,
+          "aralik_95": [
+            0.6097,
+            1.0
+          ],
+          "taban": 0.6125,
+          "kat": 1.6326
+        },
+        "kart": {
+          "sayi": 27,
+          "isabet": 1.0,
+          "aralik_95": [
+            0.8754,
+            1.0
+          ],
+          "taban": 0.6125,
+          "kat": 1.6326
+        },
+        "kart_yalnizca_sonraki_mesaj": {
+          "sayi": 18,
+          "isabet": 0.7778,
+          "aralik_95": [
+            0.5478,
+            0.91
+          ],
+          "taban": 0.6125,
+          "kat": 1.2698
+        }
+      },
+      "kart_turune_gore": {
+        "model": {
+          "sayi": 22,
+          "isabet": 1.0,
+          "aralik_95": [
+            0.8513,
+            1.0
+          ],
+          "taban": 0.6125,
+          "kat": 1.6326
+        },
+        "ozur": {
+          "sayi": 4,
+          "isabet": 1.0,
+          "aralik_95": [
+            0.5101,
+            1.0
+          ],
+          "taban": 0.6125,
+          "kat": 1.6326
+        },
+        "tekrar": {
+          "sayi": 1,
+          "isabet": 1.0,
+          "aralik_95": [
+            0.2065,
+            1.0
+          ],
+          "taban": 0.6125,
+          "kat": 1.6326
+        }
+      },
+      "kategoriye_gore_yakalama": {
+        "NEG_1": {
+          "mesaj": 95,
+          "guclu_onarim_ifadesi": 0.0947,
+          "benzer_mesaj": 0.1263,
+          "ikisinden_biri": 0.2211
+        },
+        "NEG_2": {
+          "mesaj": 54,
+          "guclu_onarim_ifadesi": 0.2037,
+          "benzer_mesaj": 0.0185,
+          "ikisinden_biri": 0.2222
+        },
+        "NEG_3": {
+          "mesaj": 47,
+          "guclu_onarim_ifadesi": 0.5319,
+          "benzer_mesaj": 0.0,
+          "ikisinden_biri": 0.5319
+        },
+        "NEG_4": {
+          "mesaj": 68,
+          "guclu_onarim_ifadesi": 0.0588,
+          "benzer_mesaj": 0.0,
+          "ikisinden_biri": 0.0588
+        }
+      }
+    },
+    "sparse": {
+      "sohbet": 75,
+      "etiketli_mesaj": 100,
+      "neg_orani": 0.91,
+      "kategori_sayilari": {
+        "NEG_1": 38,
+        "NEG_2": 17,
+        "NEG_3": 13,
+        "NEG_4": 23,
+        "POS": 9
+      },
+      "kategoriye_gore_yakalama": {
+        "NEG_1": {
+          "mesaj": 38,
+          "guclu_onarim_ifadesi": 0.0,
+          "benzer_mesaj": 0.1316,
+          "ikisinden_biri": 0.1316
+        },
+        "NEG_2": {
+          "mesaj": 17,
+          "guclu_onarim_ifadesi": 0.2941,
+          "benzer_mesaj": 0.0,
+          "ikisinden_biri": 0.2941
+        },
+        "NEG_3": {
+          "mesaj": 13,
+          "guclu_onarim_ifadesi": 0.2308,
+          "benzer_mesaj": 0.0,
+          "ikisinden_biri": 0.2308
+        },
+        "NEG_4": {
+          "mesaj": 23,
+          "guclu_onarim_ifadesi": 0.3043,
+          "benzer_mesaj": 0.0,
+          "ikisinden_biri": 0.3043
+        }
+      }
+    }
   }
 }

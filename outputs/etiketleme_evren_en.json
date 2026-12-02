@@ -1,0 +1,18 @@
+{
+  "uygun_mesaj": 86416,
+  "sohbet": 18617,
+  "havuzlar": {
+    "rastgele": 86416,
+    "wf_dsat": 5101,
+    "serit": 2278,
+    "kart": 3281
+  },
+  "wf_memnuniyetsiz_mesaj": 5101,
+  "secilen_madde": 299,
+  "katman_buyuklukleri": {
+    "rastgele": 100,
+    "wf_dsat": 100,
+    "serit": 50,
+    "kart": 50
+  }
+}

@@ -283,7 +283,9 @@ Kullanıcının iki ya da daha fazla kez memnuniyetsiz olduğu sohbetlerin **%31
 
 **Neden tek bir "doğruluk" yüzdesi yok?** Döngü turları azınlıkta olduğu için hiçbir şey göstermeyen bir sistem bile %95 "doğru" görünürdü. Bu yüzden isabet, yakalama ve 100 sohbetteki uyarı sayısı birlikte veriliyor. Sayılar eklentinin her uyarıda haklı olmadığını da gösteriyor; bu yüzden hiçbir uyarı bir şeyi engellemez.
 
-Kaynak: [`outputs/replay_eval.json`](outputs/replay_eval.json), güncel sonuçlar [Bölüm 10](docs/10_deployment.md).
+**Sızıntı denetimi ve insan etiketi.** Replay örneklemindeki sohbetlerin %6,9'u tur modelinin eğitim verisinde de vardı (WildFeedback ve WildChat aynı kaynaktan geliyor). Bunlar çıkarılınca kartın isabeti %30,2'den %29,6'ya iniyor, tabanın da düşmesiyle tabana göre kat aynı kalıyor (6,0 → 6,1). İnsanların etiketlediği MultiTurn Feedback setinde (108 sohbet) eklentinin 27 kartının 27'si insanların "memnuniyetsiz" dediği turda ya da sonrakinde çıkıyor. Ayrıntılar [K55](docs/05_architecture_decisions.md); kör insan etiketlemesi [Bölüm 12](docs/12_kor_etiketleme.md).
+
+Kaynak: [`outputs/replay_eval.json`](outputs/replay_eval.json), öneri düzeyinde [`outputs/replay_cards.csv`](outputs/replay_cards.csv), güncel sonuçlar [Bölüm 10](docs/10_deployment.md).
 
 ---
 
@@ -294,6 +296,7 @@ Kaynak: [`outputs/replay_eval.json`](outputs/replay_eval.json), güncel sonuçla
 - **Varsayılan ayarlarla hiçbir mesaj cihazdan çıkmaz.** Tek istisna kullanıcının açtığı anlam desteğidir: açıkken son turların kısaltılmış bir bölümü Kâfi sunucusuna gider ve saklanmaz. Kişisel sohbetlerde hiç gönderilmez.
 - **Ağ denetimi testlerin parçasıdır.** Her test çalıştırmasında derlenmiş kod taranır; arka plandaki tek değerlendirici isteği dışında ağ çağrısı olmadığı doğrulanır ([`no-network.test.ts`](extension/src/no-network.test.ts)). Depodaki ayarda sunucu adresi boştur.
 - **Az izin:** Yalnızca `storage` ve `clipboardWrite` izni; yalnızca desteklenen beş sitede çalışır; hiçbir kaynak ağdan yüklenmez.
+- **Saha çalışması yalnızca davetliler için** ([Bölüm 13](docs/13_saha_calismasi.md)): varsayılan kapalı; katılımcı kodu ve onamla başlar. Kayıtlar metin içermez, yalnızca katılımcının bilgisayarında durur; dosyayı katılımcı kendisi gönderir.
 
 Ayrıntılar: [Gizlilik politikası](docs/PRIVACY.md).
 
@@ -364,6 +367,18 @@ python scripts/make_turn_parity_fixture.py         # model değiştiyse mutlaka
 python scripts/evaluate_replay.py                  # gerçek sohbetlerde yeniden oynatma (yaklaşık 10 dk)
 ```
 
+**Makale hakem istekleri** (K54, K55; Bölüm 12 ve 13)
+
+```bash
+python scripts/check_overlap.py                    # eğitim ile replay örtüşmesi (önce fetch_wildchat48 ve build_turn_dataset)
+python scripts/evaluate_replay.py --csv            # öneri düzeyinde tablo: outputs/replay_cards.csv
+python scripts/evaluate_replay.py --exclude outputs/overlap_wildfeedback_ids.txt --out outputs/replay_eval_ortusmesiz.json
+python scripts/evaluate_external_labels.py --only multiturn   # insan etiketli MultiTurn Feedback
+python scripts/make_label_packages.py              # kör etiketleme paketleri (data/etiketleme/, depoya girmez)
+python scripts/analyze_labels.py --lang en --a etiketler_en-A.csv --b etiketler_en-B.csv
+python scripts/analyze_field_study.py saha_dosyalari/   # saha çalışması dosyaları
+```
+
 
 
 ---
@@ -373,12 +388,13 @@ python scripts/evaluate_replay.py                  # gerçek sohbetlerde yeniden
 ```
 SIC_AI_18_Capstone_Group_1/
 ├── README.md, CHANGELOG.md, Makefile
-├── docs/               Rapor bölümleri 01 ile 11, gizlilik politikası, ekran görüntüleri (gorseller/)
+├── docs/               Rapor bölümleri 01 ile 13, gizlilik politikası, ekran görüntüleri (gorseller/)
 ├── extension/          Chrome eklentisi (TypeScript)
 │   ├── src/adapters/   Beş sitenin sayfasını okuma ve gönderim doğrulaması
 │   ├── src/core/       Karar çekirdeği: NLP adımları, tur modeli, halka ve kart kuralları
 │   ├── src/ui/         Şerit, halka, çıkış kartı
 │   ├── src/popup/      Araç çubuğu penceresi
+│   ├── src/study/      Saha çalışması sayfası (yalnızca davetli katılımcılar)
 │   ├── src/background/ Ayarlar ve isteğe bağlı değerlendirici istemcisi
 │   ├── src/data/       Model, kurallar ve metinler (JSON; Python da okur)
 │   └── test-snapshots/ Temizlenmiş gerçek sayfa görüntüleri
@@ -405,6 +421,8 @@ SIC_AI_18_Capstone_Group_1/
 | Eklentideki model ve kalibrasyon | [Bölüm 9, Tur modeli](docs/09_turn_model.md) |
 | Kurulum, güvenlik, güncel sonuçlar | [Bölüm 10, Deployment](docs/10_deployment.md) |
 | İnsan etiketlemesi nasıl yapılacak? | [Bölüm 11, Etiket rehberi (taslak)](docs/11_etiket_rehberi.md) |
+| Hakem istekleri için kör etiketleme | [Bölüm 12, Kör insan etiketlemesi](docs/12_kor_etiketleme.md) |
+| Saha çalışması nasıl yürür, ne kaydedilir? | [Bölüm 13, Saha çalışması protokolü](docs/13_saha_calismasi.md) |
 | Neler değişti? | [CHANGELOG](CHANGELOG.md) |
 
 ---

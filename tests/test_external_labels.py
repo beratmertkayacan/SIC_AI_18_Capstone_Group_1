@@ -58,3 +58,27 @@ def test_chatbench_evaluation():
 def test_binary_report():
     r = ev.binary_report([1, 1, 0, 0], [1, 0, 1, 0])
     assert r["precision"] == 0.5 and r["recall"] == 0.5 and r["lift"] == 1.0
+
+
+# ---------------------------------------------------------------------------
+# MultiTurn Feedback (yuhan-nlp/multiturn-feedback): etiket eşlemesi (kayıtlar uydurma)
+# ---------------------------------------------------------------------------
+
+def _mt_record(users, cats, texts, eval_type="dense"):
+    conv = []
+    for u in users:
+        conv += [{"role": "user", "content": u}, {"role": "assistant", "content": "cevap"}]
+    return {"conversation": conv, "user_feedback_category": cats, "user_feedback_text": texts, "eval_type": eval_type}
+
+
+def test_multiturn_dense_labels_are_positional_even_with_empty_neu_text():
+    rec = _mt_record(["ilk istek", "olmadı, yanlış", "devam et"], ["NEG_3", "NEU"], ["olmadı, yanlış", ""])
+    users, answers, labels = ev.multiturn_conversation(rec)
+    assert users == ["ilk istek", "olmadı, yanlış", "devam et"]
+    assert answers == ["cevap", "cevap", "cevap"]
+    assert labels == [None, "NEG_3", "NEU"]
+
+
+def test_multiturn_sparse_labels_matched_by_text_and_unlabeled_stay_none():
+    rec = _mt_record(["a", "b  tekrar", "c"], ["NEG_1"], ["b tekrar"], eval_type="sparse")
+    assert ev.multiturn_conversation(rec)[2] == [None, "NEG_1", None]

@@ -1,0 +1,126 @@
+{
+  "kaynak": "WildFeedback (sat_dsat_annotation)",
+  "tum_turlarda_dsat_yuzde": 4.89,
+  "cikarilan_sohbet": 1383,
+  "cikarma_listesi": "outputs/overlap_wildfeedback_ids.txt",
+  "once": {
+    "sohbet": 18617,
+    "kullanici_turu": 105033,
+    "serit": {
+      "100_sohbette": 18.63,
+      "isabet_yuzde": 14.48
+    },
+    "kisa_onarim_seridi": {
+      "100_sohbette": 0.0,
+      "isabet_yuzde": null
+    },
+    "dongu_sonu": {
+      "donguli_sohbet_yuzde": 0.0,
+      "birakildi_yuzde": null,
+      "birakildi_son_turlarda_memnuniyetsizlik_yuzde": null,
+      "toparlandi_son_turlarda_memnuniyetsizlik_yuzde": null
+    },
+    "kisa_tekrar_seridi": {
+      "100_sohbette": 0.0,
+      "isabet_yuzde": null
+    },
+    "onay_zinciri_onerisi": {
+      "100_sohbette": 0.0,
+      "sonraki_tur_memnuniyetsizlik_yuzde": null
+    },
+    "halka": {
+      "seviye1_ve_ustu_tur_yuzde": 21.99,
+      "seviye2_tur_yuzde": 9.46,
+      "seviye2_isabet_yuzde": 24.65,
+      "cikistan_sonra_yuksek_kalan_yuzde": null,
+      "cikis_mesaji": 0
+    },
+    "kart": {
+      "100_sohbette": 39.06,
+      "isabet_yuzde": 17.01,
+      "kaynaga_gore": {
+        "model": {
+          "sayi": 3616,
+          "isabet_yuzde": 28.6
+        },
+        "norm": {
+          "sayi": 3656,
+          "isabet_yuzde": 5.55
+        }
+      },
+      "tekrarlayan_memnuniyetsizlikte_yakalama_yuzde": 28.97,
+      "tekrarlayan_memnuniyetsizlik_sohbeti": 1160,
+      "kural_notlu_kart_yuzde": 0.0,
+      "kural_notlu_kart_isabet_yuzde": null
+    },
+    "taze_baslat": {
+      "konu_kayan_sohbet_yuzde": 0.0,
+      "taslaktaki_istek_ortalama_once": null,
+      "taslaktaki_istek_ortalama_sonra": null
+    }
+  },
+  "sonra": {
+    "sohbet": 18617,
+    "kullanici_turu": 105033,
+    "serit": {
+      "100_sohbette": 10.04,
+      "isabet_yuzde": 20.17
+    },
+    "kisa_onarim_seridi": {
+      "100_sohbette": 1.8,
+      "isabet_yuzde": 58.81
+    },
+    "dongu_sonu": {
+      "donguli_sohbet_yuzde": 23.72,
+      "birakildi_yuzde": 52.67,
+      "birakildi_son_turlarda_memnuniyetsizlik_yuzde": 31.9,
+      "toparlandi_son_turlarda_memnuniyetsizlik_yuzde": 17.03
+    },
+    "kisa_tekrar_seridi": {
+      "100_sohbette": 0.5,
+      "isabet_yuzde": 5.38
+    },
+    "onay_zinciri_onerisi": {
+      "100_sohbette": 0.016,
+      "sonraki_tur_memnuniyetsizlik_yuzde": 0.0
+    },
+    "halka": {
+      "seviye1_ve_ustu_tur_yuzde": 21.22,
+      "seviye2_tur_yuzde": 9.18,
+      "seviye2_isabet_yuzde": 29.2,
+      "cikistan_sonra_yuksek_kalan_yuzde": 18.71,
+      "cikis_mesaji": 294
+    },
+    "kart": {
+      "100_sohbette": 22.79,
+      "isabet_yuzde": 29.6,
+      "kaynaga_gore": {
+        "model": {
+          "sayi": 3558,
+          "isabet_yuzde": 26.9
+        },
+        "ozur": {
+          "sayi": 472,
+          "isabet_yuzde": 44.49
+        },
+        "tekrar": {
+          "sayi": 173,
+          "isabet_yuzde": 49.13
+        },
+        "norm": {
+          "sayi": 40,
+          "isabet_yuzde": 10.0
+        }
+      },
+      "tekrarlayan_memnuniyetsizlikte_yakalama_yuzde": 30.86,
+      "tekrarlayan_memnuniyetsizlik_sohbeti": 1160,
+      "kural_notlu_kart_yuzde": 1.48,
+      "kural_notlu_kart_isabet_yuzde": 36.51
+    },
+    "taze_baslat": {
+      "konu_kayan_sohbet_yuzde": 6.31,
+      "taslaktaki_istek_ortalama_once": 6.27,
+      "taslaktaki_istek_ortalama_sonra": 4.13
+    }
+  }
+}

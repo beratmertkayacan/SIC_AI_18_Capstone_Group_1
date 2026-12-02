@@ -1,7 +1,7 @@
 """Dış etiketlerle doğrulama (P4 ek): kurallarımız ve tur modeli, insan ya da sonuç etiketine karşı.
 
-Modelin hedefi kurallarla üretilmiş bir vekil etiket (etiket v2). Bu script iki bağımsız ölçüte
-bakar; ikisi de yalnızca değerlendirmede kullanılır, eğitime girmez, ham hâlleri depoya girmez:
+Modelin hedefi kurallarla üretilmiş bir vekil etiket (etiket v2). Bu script üç bağımsız ölçüte
+bakar; hepsi yalnızca değerlendirmede kullanılır, eğitime girmez, ham hâlleri depoya girmez:
 
     EmoWOZ (CC BY-NC 4.0)      görev odaklı diyaloglarda kullanıcı mesajlarına insanların verdiği
                                duygu etiketi. "Memnuniyetsiz" (2) ve "kaba" (4) etiketleri, güçlü
@@ -9,10 +9,21 @@ bakar; ikisi de yalnızca değerlendirmede kullanılır, eğitime girmez, ham h�
     Microsoft ChatBench (CC BY 4.0)  gerçek kullanıcıların bir yapay zekayla soru çözdüğü sohbetler ve
                                kullanıcının son cevabının doğru olup olmadığı (acc). Döngü sinyallerinin
                                "yanlış sonuca varma" ile ilişkisini nesnel bir sonuçla ölçer.
+    MultiTurn Feedback (CC BY 4.0)  LMSYS-Chat-1M ve WildChat'ten 183 sohbet; kullanıcı mesajlarına
+                               insanların verdiği geri bildirim etiketi (Liu, Zhang ve Choi, "User
+                               Feedback in Human-LLM Dialogues", EMNLP). NEG_1 yeniden söyleme, NEG_2
+                               düzelterek uyarma, NEG_3 düzeltmeden uyarma, NEG_4 açıklama isteme, POS
+                               olumlu, NEU geri bildirim yok. "Dense" bölümde (108 sohbet) ilk mesaj
+                               dışındaki her kullanıcı mesajı etiketli: eklentinin kararları (şerit, kart)
+                               WildFeedback replay'iyle aynı isabet tanımıyla ama insan etiketine karşı
+                               ölçülür. "Sparse" bölümde (75 sohbet) yalnızca geri bildirim içeren mesajlar
+                               etiketli; orada yalnızca yakalama (recall) raporlanır.
 
 Çalıştırma (repo kökünde, internet gerekir; ikisi birlikte birkaç on MB):
     python scripts/evaluate_external_labels.py --inspect    # dosyaları ve kayıt yapısını göster
     python scripts/evaluate_external_labels.py
+    python scripts/evaluate_external_labels.py --only multiturn   # yalnızca MultiTurn Feedback; öbür
+                                                                   # sonuçlar dosyada olduğu gibi kalır
 Çıktı: outputs/external_labels.json (yalnızca toplam sayılar; repoya girer)
 """
 
@@ -38,6 +49,8 @@ from kafiai.turn_model import load_model, load_reasons, predict  # noqa: E402
 OUT = ROOT / "outputs" / "external_labels.json"
 EMOWOZ_REPO = "hhu-dsml/emowoz"
 CHATBENCH_REPO = "microsoft/ChatBench"
+MULTITURN_REPO = "yuhan-nlp/multiturn-feedback"
+MULTITURN_NEG = {"NEG_1", "NEG_2", "NEG_3", "NEG_4"}
 # EmoWOZ duygu kodları (veri seti kartı): 0 nötr, 1 korku/üzüntü, 2 memnuniyetsiz, 3 özür,
 # 4 kaba, 5 heyecanlı, 6 memnun; sistem mesajları -1.
 EMOWOZ_NEGATIVE = {2, 4}
@@ -278,14 +291,183 @@ def evaluate_chatbench(records, rng):
     return out
 
 
+# ---------------------------------------------------------------------------
+# MultiTurn Feedback: insan etiketine karşı eklentinin kararları
+# ---------------------------------------------------------------------------
+
+def load_multiturn(inspect=False):
+    """{"dense": [...], "sparse": [...]} kayıt listeleri."""
+    import pandas as pd
+    files, get = download(MULTITURN_REPO, [r"\.parquet$"])
+    out = {}
+    for f in files:
+        split = "dense" if "dense" in f else "sparse" if "sparse" in f else None
+        if split is None:
+            continue
+        df = pd.read_parquet(get(f))
+        out[split] = df.to_dict("records")
+        if inspect:
+            print(f"{f}: {len(df)} kayıt, kolonlar {list(df.columns)}")
+    return out
+
+
+def multiturn_conversation(record):
+    """(kullanıcı mesajları, her mesaja gelen cevap, her mesajın etiketi ya da None).
+
+    "Dense" bölümde etiket sayısı kullanıcı mesajı sayısının bir eksiğiyse etiketler sırayla ikinci
+    mesajdan başlayarak eşlenir (NEU etiketlerinde user_feedback_text boş geliyor). Öbür durumlarda
+    etiket, user_feedback_text ile mesaj metnine göre eşlenir (sırayla, ileri doğru arayarak).
+    Etiketlenmemiş mesajın etiketi None'dır."""
+    users, answers, current = [], [], None
+    for m in list(record["conversation"]):
+        role, text = str(m.get("role", "")), str(m.get("content") or "")
+        if role == "user":
+            if current is not None:
+                answers.append(current)
+            users.append(text)
+            current = ""
+        elif current is not None:
+            current += text
+    if current is not None:
+        answers.append(current)
+    labels = [None] * len(users)
+    norm = lambda x: " ".join(str(x).split())  # noqa: E731
+    cats_all, texts_all = list(record["user_feedback_category"]), list(record["user_feedback_text"])
+    if record.get("eval_type") == "dense" and len(cats_all) == len(users) - 1:
+        positional = all(not norm(t) or norm(t) == norm(u) for t, u in zip(texts_all, users[1:]))
+        if positional:
+            return users, answers, [None] + [str(c) for c in cats_all]
+    start = 0
+    for cat, text in zip(cats_all, texts_all):
+        if not norm(text):
+            continue
+        for i in range(start, len(users)):
+            if norm(users[i]) == norm(text):
+                labels[i] = str(cat)
+                start = i + 1
+                break
+    return users, answers, labels
+
+
+def wilson(k, n, z=1.96):
+    if not n:
+        return None
+    p = k / n
+    d = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / d
+    h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
+    return [_r(c - h), _r(c + h)]
+
+
+def _precision(hits, total, base):
+    return {"sayi": total, "isabet": _r(hits / total) if total else None, "aralik_95": wilson(hits, total),
+            "taban": _r(base), "kat": _r(hits / total / base) if total and base else None}
+
+
+def evaluate_multiturn(splits):
+    """Mesaj düzeyinde: onarım ve benzer mesaj kuralları NEG etiketine karşı. Öneri düzeyinde: eklentinin
+    "yeni" politikasıyla oynatılan şerit ve kartlar (scripts/evaluate_replay.py) insan etiketine karşı."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from evaluate_replay import detector_flags, predictions_for, replay  # noqa: E402
+
+    model, reasons = load_model(), load_reasons()
+    out = {"kaynak": f"{MULTITURN_REPO} (CC BY 4.0)",
+           "etiket_eslesmesi": {}, "not": ("NEG_1..NEG_4 memnuniyetsizlik sayılır. Bu sette sohbetler geri bildirim "
+                                           "içerdikleri için seçilmiş; NEG oranı doğal kullanımdan çok yüksek. "
+                                           "Bu yüzden isabet tabanla (kat) birlikte okunmalı.")}
+    for split, records in splits.items():
+        gold, strong, weak, similar = [], [], [], []
+        cats = []
+        sugg = {"benzer_mesaj_seridi": [0, 0], "kisa_onarim_seridi": [0, 0], "kart": [0, 0]}
+        card_next = [0, 0]
+        by_card = {}
+        labeled = matched = 0
+        for r in records:
+            users, answers, labels = multiturn_conversation(r)
+            labeled += len(list(r["user_feedback_category"]))
+            matched += sum(x is not None for x in labels)
+            if len(users) < 2:
+                continue
+            preds = predictions_for(users, model, reasons)
+            turns = replay(users, answers, model, reasons, "sonra", preds)
+            flags = detector_flags(users, use_variation=True)
+            neg = [None if x is None else int(x in MULTITURN_NEG) for x in labels]
+            for t, (text, lab) in enumerate(zip(users, labels)):
+                d = turns[t]
+                if lab is not None and t > 0:
+                    gold.append(neg[t])
+                    cats.append(lab)
+                    strong.append(int(has_strong_repair(text)))
+                    weak.append(int(has_repair(text)))
+                    similar.append(int(flags[t][0]))  # benzer mesaj (tekrar dedektörü, yeni politika)
+                if split != "dense":
+                    continue
+                # Şeritler gönderimden önce: o mesajın etiketi. Kart cevaptan sonra: o ya da sonraki mesaj
+                # (WildFeedback replay'iyle aynı tanım). Etiketsiz tur sayılmaz.
+                for kind, flag in (("benzer_mesaj_seridi", d["strip"]), ("kisa_onarim_seridi", d.get("short_strip"))):
+                    if flag and neg[t] is not None:
+                        sugg[kind][0] += 1
+                        sugg[kind][1] += neg[t]
+                if d["card"]:
+                    window = [x for x in (neg[t], neg[t + 1] if t + 1 < len(neg) else None) if x is not None]
+                    if window:
+                        hit = int(any(window))
+                        sugg["kart"][0] += 1
+                        sugg["kart"][1] += hit
+                        b = by_card.setdefault(d["card"], [0, 0])
+                        b[0] += 1
+                        b[1] += hit
+                    if t + 1 < len(neg) and neg[t + 1] is not None:
+                        card_next[0] += 1
+                        card_next[1] += neg[t + 1]
+        gold_arr = np.asarray(gold)
+        base = float(gold_arr.mean()) if len(gold_arr) else None
+        entry = {
+            "sohbet": len(records),
+            "etiketli_mesaj": len(gold),
+            "neg_orani": _r(base),
+            "kategori_sayilari": {c: int(sum(1 for x in cats if x == c)) for c in sorted(set(cats))},
+        }
+        out["etiket_eslesmesi"][split] = {"etiket": labeled, "mesaja_eslesen": matched}
+        if split == "dense":
+            entry["mesaj_duzeyi"] = {
+                "guclu_onarim_ifadesi": binary_report(strong, gold),
+                "onarim_ifadesi_v1": binary_report(weak, gold),
+                "benzer_mesaj": binary_report(similar, gold),
+            }
+            entry["oneri_isabeti_insan_etiketiyle"] = {k: _precision(v[1], v[0], base) for k, v in sugg.items()}
+            entry["oneri_isabeti_insan_etiketiyle"]["kart_yalnizca_sonraki_mesaj"] = _precision(card_next[1], card_next[0], base)
+            entry["kart_turune_gore"] = {k: _precision(v[1], v[0], base) for k, v in by_card.items()}
+        # Kategoriye göre yakalama: o kategorideki mesajların kaçında onarım ifadesi var (her iki bölümde de geçerli).
+        entry["kategoriye_gore_yakalama"] = {
+            c: {"mesaj": int(sum(1 for x in cats if x == c)),
+                "guclu_onarim_ifadesi": _r(np.mean([w for w, x in zip(strong, cats) if x == c])),
+                "benzer_mesaj": _r(np.mean([v for v, x in zip(similar, cats) if x == c])),
+                "ikisinden_biri": _r(np.mean([int(w or v) for w, v, x in zip(strong, similar, cats) if x == c]))}
+            for c in sorted(set(cats)) if c in MULTITURN_NEG}
+        out[split] = entry
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--inspect", action="store_true", help="dosyaları ve ilk kaydın yapısını göster; ölçme yapma")
     ap.add_argument("--with-pilots", action="store_true", help="ChatBench'in iki ön çalışmasını da kat")
+    ap.add_argument("--only", choices=["multiturn"], help="yalnızca bu seti ölç; dosyadaki öbür sonuçları koru")
     args = ap.parse_args()
 
     from huggingface_hub.errors import GatedRepoError
     rng = np.random.default_rng(SEED)
+    if args.only == "multiturn":
+        out = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+        mt = load_multiturn(args.inspect)
+        if args.inspect:
+            return 0
+        out["multiturn_feedback"] = evaluate_multiturn(mt)
+        OUT.write_text(json.dumps(out, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(out["multiturn_feedback"], ensure_ascii=False, indent=2))
+        print(f"\nSonuç: {OUT.relative_to(ROOT)}")
+        return 0
     out = {}
     try:
         emo = load_emowoz(args.inspect)

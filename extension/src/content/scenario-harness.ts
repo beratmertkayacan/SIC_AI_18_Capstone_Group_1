@@ -36,15 +36,17 @@ export interface Scenario {
   /** Yapay zekanın cevabı bitti. */
   respond(text: string | null): void;
   /** Şerit ("strip") ya da kartta ("exit-card") düğmeye basar; düğme yoksa false. */
-  click(kind: "strip" | "exit-card", label: string): boolean;
-  visible(kind: "strip" | "exit-card"): boolean;
-  text(kind: "strip" | "exit-card"): string;
+  click(kind: "strip" | "exit-card" | "survey", label: string): boolean;
+  visible(kind: "strip" | "exit-card" | "survey"): boolean;
+  text(kind: "strip" | "exit-card" | "survey"): string;
   escape(): void;
   /** Sekme kapandı: sohbet sonucu sayılır ve sayaçlar yazılır. */
   end(): Promise<void>;
   navigate(path: string): Promise<void>;
   /** Sayaçlar olay|ayrıntı biçiminde (boyutlar atılır). */
   counts(): Record<string, number>;
+  /** Arka plan çalışanına giden saha çalışması olayları (K54), geliş sırasıyla. */
+  studyEvents: Record<string, unknown>[];
   phases(): string[];
 }
 
@@ -69,13 +71,15 @@ export async function bootScenario(
   settings: Partial<typeof SETTINGS> & { semanticEnabled?: boolean } = {},
   path = "/c/abcdef123456",
   judge?: FakeJudge,
+  extraStore: Record<string, unknown> = {},
 ): Promise<Scenario> {
   await teardownScenario();
   vi.resetModules();
   document.body.innerHTML = "";
   history.replaceState(null, "", path);
 
-  const store = new Map<string, unknown>([["kafiai.settings", { ...SETTINGS, ...settings }]]);
+  const store = new Map<string, unknown>([["kafiai.settings", { ...SETTINGS, ...settings }], ...Object.entries(extraStore)]);
+  const studyEvents: Record<string, unknown>[] = [];
   const changed: ((changes: Record<string, unknown>, area: string) => void)[] = [];
   (globalThis as unknown as { chrome: unknown }).chrome = {
     storage: {
@@ -97,8 +101,13 @@ export async function bootScenario(
     runtime: {
       id: "kafi-test",
       onMessage: { addListener: () => {}, removeListener: () => {} },
-      sendMessage: async (msg: { turlar: { rol: "k" | "a"; metin: string }[] }) =>
-        judge ? { ok: true, data: judge(msg.turlar), ms: 5 } : { ok: false, hata: "adres_yok", ms: 0 },
+      sendMessage: async (msg: { type?: string; events?: Record<string, unknown>[]; turlar: { rol: "k" | "a"; metin: string }[] }) => {
+        if (msg.type === "kafiai.study_append") {
+          studyEvents.push(...(msg.events ?? []));
+          return undefined;
+        }
+        return judge ? { ok: true, data: judge(msg.turlar), ms: 5 } : { ok: false, hata: "adres_yok", ms: 0 };
+      },
     },
   };
   if (judge) {
@@ -165,6 +174,7 @@ export async function bootScenario(
   const scenario: Scenario = {
     store,
     calls,
+    studyEvents,
     send(text) {
       const held = h().onBeforeSend({ text, anchor });
       if (!held) h().onSend({ text });
